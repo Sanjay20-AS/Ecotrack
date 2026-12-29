@@ -98,6 +98,13 @@ export function TrackWasteScreen() {
   const [lastBase64, setLastBase64] = useState<string | null>(null);
   const [isApplyingAiResult, setIsApplyingAiResult] = useState(false);
 
+  // Algorithm data for recent entries
+  const [entryAlgorithmData, setEntryAlgorithmData] = useState<Record<number, {
+    priority?: { priorityScore: number; priorityLevel: string } | null;
+    schedule?: { pickupSchedule: string } | null;
+    facility?: { name: string; type: string } | null;
+  }>>({});
+
   const getDefaultsForTab = (tab: string) => ({
     condition: tab === "food" ? "fresh" : "working",
     disposalMethod: tab === "food" ? "compost" : "dropoff",
@@ -201,11 +208,54 @@ export function TrackWasteScreen() {
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
         );
         setAllEntries(sortedWaste);
-        setRecentEntries(sortedWaste.slice(0, 5));
+        const recent = sortedWaste.slice(0, 5);
+        setRecentEntries(recent);
+        // Load algorithm data for recent entries
+        loadAlgorithmDataForEntries(recent);
       }
     } catch (err) {
       console.error("Failed to fetch waste entries:", err);
     }
+  };
+
+  const loadAlgorithmDataForEntries = async (entries: WasteEntry[]) => {
+    const algorithmData: Record<number, any> = {};
+    
+    await Promise.all(
+      entries.map(async (entry) => {
+        try {
+          const daysOld = Math.ceil(
+            (Date.now() - new Date(entry.createdAt).getTime()) / (1000 * 60 * 60 * 24)
+          );
+          const lat = entry.locationLatitude || 11.0168;
+          const lng = entry.locationLongitude || 76.9558;
+          const distKm = haversineDistance(11.0168, 76.9558, lat, lng);
+          
+          const [priority, schedule, facility] = await Promise.all([
+            wastePriorityAPI.calculatePriority(entry.type, entry.quantity, daysOld, distKm).catch(() => null),
+            pickupAPI.schedulePickup(entry.type, entry.quantity, daysOld, 5).catch(() => null),
+            facilityAPI.getNearestFacility(entry.type, lat, lng).catch(() => null),
+          ]);
+          
+          algorithmData[entry.id] = { priority, schedule, facility };
+        } catch {
+          algorithmData[entry.id] = { priority: null, schedule: null, facility: null };
+        }
+      })
+    );
+    
+    setEntryAlgorithmData(algorithmData);
+  };
+
+  const haversineDistance = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
+    const R = 6371;
+    const dLat = ((lat2 - lat1) * Math.PI) / 180;
+    const dLon = ((lon2 - lon1) * Math.PI) / 180;
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -1407,31 +1457,94 @@ export function TrackWasteScreen() {
             </Card>
           ) : (
             <div className="space-y-3">
-              {recentEntries.map((entry: any) => (
-                <Card key={entry.id} className="p-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-xs px-2 py-1 rounded-full bg-primary/10 text-primary">
-                          {entry.type}
-                        </span>
-                        <span className="text-sm font-medium">{entry.quantity}kg</span>
-                        <span className={`text-xs px-2 py-1 rounded-full ${
-                          entry.status === 'COLLECTED' ? 'bg-green-100 text-green-700' :
-                          entry.status === 'IN_PROGRESS' ? 'bg-yellow-100 text-yellow-700' :
-                          'bg-gray-100 text-gray-700'
-                        }`}>
-                          {entry.status || 'PENDING'}
-                        </span>
+              {recentEntries.map((entry: any) => {
+                const algorithmInfo = entryAlgorithmData[entry.id];
+                return (
+                  <Card key={entry.id} className="p-4">
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-xs px-2 py-1 rounded-full bg-primary/10 text-primary">
+                            {entry.type}
+                          </span>
+                          <span className="text-sm font-medium">{entry.quantity}kg</span>
+                          <span className={`text-xs px-2 py-1 rounded-full ${
+                            entry.status === 'COLLECTED' ? 'bg-green-100 text-green-700' :
+                            entry.status === 'IN_PROGRESS' ? 'bg-yellow-100 text-yellow-700' :
+                            'bg-gray-100 text-gray-700'
+                          }`}>
+                            {entry.status || 'PENDING'}
+                          </span>
+                        </div>
+                        <p className="font-medium">{entry.description}</p>
+                        <p className="text-sm text-muted-foreground">
+                          {new Date(entry.createdAt).toLocaleDateString()}
+                        </p>
                       </div>
-                      <p className="font-medium">{entry.description}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {new Date(entry.createdAt).toLocaleDateString()}
-                      </p>
                     </div>
-                  </div>
-                </Card>
-              ))}
+
+                    {/* Algorithm Insights */}
+                    {algorithmInfo && (
+                      <div className="grid grid-cols-3 gap-2 pt-3 border-t border-border/50">
+                        {/* Priority Score */}
+                        <div className="text-center">
+                          <div className="flex items-center justify-center gap-1 mb-1">
+                            <Target className="h-4 w-4 text-primary" />
+                            <span className="text-xs font-semibold text-muted-foreground">Priority</span>
+                          </div>
+                          {algorithmInfo.priority ? (
+                            <>
+                              <div className="text-lg font-bold text-primary">
+                                {algorithmInfo.priority.priorityScore?.toFixed(1) || 'N/A'}
+                              </div>
+                              <div className="text-xs text-muted-foreground">
+                                {algorithmInfo.priority.priorityLevel || 'Medium'}
+                              </div>
+                            </>
+                          ) : (
+                            <div className="text-xs text-muted-foreground">Loading...</div>
+                          )}
+                        </div>
+
+                        {/* Nearest Facility */}
+                        <div className="text-center">
+                          <div className="flex items-center justify-center gap-1 mb-1">
+                            <Building2 className="h-4 w-4 text-emerald-600" />
+                            <span className="text-xs font-semibold text-muted-foreground">Facility</span>
+                          </div>
+                          {algorithmInfo.facility ? (
+                            <>
+                              <div className="text-sm font-semibold text-emerald-600 line-clamp-1">
+                                {algorithmInfo.facility.name?.split(' ')[0] || 'Facility'}
+                              </div>
+                              <div className="text-xs text-muted-foreground">
+                                {algorithmInfo.facility.type}
+                              </div>
+                            </>
+                          ) : (
+                            <div className="text-xs text-muted-foreground">Loading...</div>
+                          )}
+                        </div>
+
+                        {/* Pickup Schedule */}
+                        <div className="text-center">
+                          <div className="flex items-center justify-center gap-1 mb-1">
+                            <CalendarClock className="h-4 w-4 text-orange-600" />
+                            <span className="text-xs font-semibold text-muted-foreground">Schedule</span>
+                          </div>
+                          {algorithmInfo.schedule ? (
+                            <div className="text-xs font-medium text-orange-600 line-clamp-2">
+                              {algorithmInfo.schedule.pickupSchedule?.split('(')[0].trim()}
+                            </div>
+                          ) : (
+                            <div className="text-xs text-muted-foreground">Loading...</div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </Card>
+                );
+              })}
             </div>
           )}
         </div>

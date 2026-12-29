@@ -1,4 +1,4 @@
-import { createBrowserRouter } from "react-router";
+import { createBrowserRouter, Navigate } from "react-router";
 import { RootLayout } from "./layouts/RootLayout";
 import { AuthLayout } from "./layouts/AuthLayout";
 import { AdminLayout } from "./layouts/AdminLayout";
@@ -38,6 +38,7 @@ export const router = createBrowserRouter([
     Component: AuthLayout,
     children: [
       { index: true, Component: LoginScreen },
+      { path: "login", Component: LoginScreen },
       { path: "signup", Component: SignupScreen },
       { path: "onboarding", Component: OnboardingScreen },
       { path: "forgot-password", Component: ForgotPasswordScreen },
@@ -82,5 +83,15 @@ export const router = createBrowserRouter([
       { path: "facilities", Component: AdminFacilitiesScreen },
       { path: "communities", Component: AdminCommunitiesScreen },
     ],
+  },
+  {
+    path: "*",
+    Component: () => {
+      const role = localStorage.getItem("userRole");
+      if (!localStorage.getItem("userId")) return <Navigate to="/" replace />;
+      if (role === "ADMIN") return <Navigate to="/admin" replace />;
+      if (role === "COLLECTOR") return <Navigate to="/app/collector-dashboard" replace />;
+      return <Navigate to="/app" replace />;
+    },
   },
 ]);

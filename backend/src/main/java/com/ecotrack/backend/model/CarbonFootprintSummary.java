@@ -17,7 +17,7 @@ public class CarbonFootprintSummary {
     @Column(name = "month_value", nullable = false)
     private int month;
 
-    @Column(nullable = false)
+    @Column(name = "year_value", nullable = false)
     private int year;
 
     @Column(name = "total_carbon_saved")

@@ -1002,10 +1002,10 @@ public class WasteTrackingController {
     @GetMapping("/pickup-schedule")
     public Map<String, Object> schedulePickup(
             @RequestParam String type,
-            @RequestParam int quantity,
+            @RequestParam double quantity,
             @RequestParam int days,
             @RequestParam int availableSlots) {
-        String schedule = pickupSchedulingService.schedulePickup(type, quantity, days, availableSlots);
+        String schedule = pickupSchedulingService.schedulePickup(type, (int)quantity, days, availableSlots);
         Map<String, Object> response = new HashMap<>();
         response.put("wasteType", type);
         response.put("quantity", quantity);
