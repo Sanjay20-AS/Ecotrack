@@ -29,8 +29,8 @@ target/
 .env.production
 .env.production.local
 
-# DO NOT ignore application.properties files - they're committed
-# Only ignore local overrides via .env files above
+# Application configuration may contain local credentials
+*.properties
 
 # ─── Test & Temporary Files ───────────────────────────────────
 backend/accuracy_report.txt

@@ -75,6 +75,9 @@ public class WasteTrackingController {
     @Value("${groq.api.key:}")
     private String groqApiKey;
 
+    @Value("${groq.model:qwen/qwen3.8-27b}")
+    private String groqModel;
+
     @GetMapping
     public List<Waste> getAllWaste() {
         return wasteRepository.findAll();
@@ -1084,7 +1087,7 @@ public class WasteTrackingController {
             messages.add(userMessage);
 
             JsonObject requestBody = new JsonObject();
-            requestBody.addProperty("model", "meta-llama/llama-4-scout-17b-16e-instruct");
+            requestBody.addProperty("model", groqModel);
             requestBody.add("messages", messages);
             requestBody.addProperty("max_tokens", 512);
             requestBody.addProperty("temperature", 0.2);
